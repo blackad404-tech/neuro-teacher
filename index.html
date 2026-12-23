@@ -256,7 +256,7 @@ async function boot(){try{await repo.open();D.lessons=await repo.all('lessons');
 
 const CFG=window.NEURO_CONFIG||{},cloud=!!(CFG.url&&CFG.anonKey),local={...repo};
 let sb,me=null,role='',users=[],note='',recovery=false;
-const msg=e=>{const m=String(e?.message||e?.name||e);if(/FILE_IN_USE/.test(m))return 'Файл используется в другом материале и не удалён.';if(/FILE_MISSING/.test(m))return 'Один из файлов урока удалён. Замените его.';if(/already registered/i.test(m))return 'Этот email уже зарегистрирован.';if(/rate limit/i.test(m))return 'Слишком много попыток. Подождите.';if(/password should/i.test(m))return 'Пароль слишком простой или короткий.';return !navigator.onLine||/fetch|network/i.test(m)?'Нет связи. Проверьте интернет. Изменения не сохранены.':/jwt|token|session/i.test(m)?'Сессия истекла. Войдите снова.':/LAST_ADMIN/.test(m)?'Нельзя убрать последнего администратора.':/invalid login/i.test(m)?'Неверный email или пароль.':/not confirmed/i.test(m)?'Подтвердите email по ссылке из письма.':/row-level|permission|policy|прав/i.test(m)?'Недостаточно прав.':/too large|maximum|quota/i.test(m)?'Файл слишком большой или закончилось место.':'Не удалось выполнить действие: '+m};
+const msg=e=>{const m=String(e?.message||e?.name||e);if(/FILE_IN_USE/.test(m))return 'Файл используется в другом материале и не удалён.';if(/FILE_MISSING/.test(m))return 'Один из файлов урока удалён. Замените его.';if(/already registered/i.test(m))return 'Этот логин уже занят.';if(/rate limit/i.test(m))return 'Слишком много попыток. Подождите.';if(/password should/i.test(m))return 'Пароль слишком простой или короткий.';return !navigator.onLine||/fetch|network/i.test(m)?'Нет связи. Проверьте интернет. Изменения не сохранены.':/jwt|token|session/i.test(m)?'Сессия истекла. Войдите снова.':/LAST_ADMIN/.test(m)?'Нельзя убрать последнего администратора.':/invalid login/i.test(m)?'Неверный логин или пароль.':/not confirmed/i.test(m)?'Подтвердите email по ссылке из письма.':/row-level|permission|policy|прав/i.test(m)?'Недостаточно прав.':/too large|maximum|quota/i.test(m)?'Файл слишком большой или закончилось место.':'Не удалось выполнить действие: '+m};
 let leaving=false;
 async function fetchBlob(f){return ck(await sb.storage.from('materials').download(f.path))}
 const staff=()=>role==='admin';
@@ -290,9 +290,10 @@ async del(s,id){if(s==='files'){ck(await sb.rpc('delete_file',{fid:id}));await p
 const sha=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await b.arrayBuffer()))].map(x=>x.toString(16).padStart(2,'0')).join('');
 // повторяемая очистка Storage: строка очереди удаляется только когда объекта нет
 async function purge(){try{const b=sb.storage.from('materials');for(const{path}of ck(await sb.from('file_trash').select('path').lte('run_after',new Date().toISOString()))){ck(await b.remove([path]));const[dir,name]=path.split('/');if(!ck(await b.list(dir,{search:name})).length)ck(await sb.from('file_trash').delete().eq('path',path))}}catch(e){console.warn('Очистка файлов будет повторена',e)}}
+const DOM='@blackad404-tech.github.io',toMail=v=>{v=String(v||'').trim().toLowerCase();return v.includes('@')?v:v+DOM},toName=m=>String(m||'').replace(DOM,'');
 const input=(id,label,type)=>`<label>${label}<input id="${id}" type="${type}"></label>`;
 function account(){if(!cloud)return page('Аккаунт','<div class="panel"><p>Supabase не настроен, сайт работает локально без входа. Заполните config.js по инструкции README.</p></div>');
- const body=recovery?input('pw','Новый пароль','password')+btn('au:newpw','Сохранить пароль','btn'):me?`<p>${esc(me.email)}</p>`+input('nm','Имя в рейтинге','text')+btn('au:name','Сохранить имя')+btn('au:out','Выйти'):input('nm','Имя и фамилия (для регистрации)','text')+input('em','Email','email')+input('pw','Пароль','password')+btn('au:in','Войти','btn')+btn('au:up','Регистрация')+btn('au:reset','Забыли пароль?');
+ const body=recovery?input('pw','Новый пароль','password')+btn('au:newpw','Сохранить пароль','btn'):me?`<p>${esc(me.email)}</p>`+input('nm','Имя в рейтинге','text')+btn('au:name','Сохранить имя')+btn('au:out','Выйти'):input('em','Логин','text')+input('pw','Пароль','password')+btn('au:in','Войти','btn')+btn('au:up','Регистрация')+btn('au:reset','Забыли пароль?');
  return page('Аккаунт',`<div class="panel form">${body}<p id="msg" role="status">${note}</p></div>`)}
 const baseAccount=account;let CAB=null;
 account=function(){return cloud&&me&&!recovery?page('Личный кабинет','<div id="cab" aria-live="polite">Загрузка…</div>'):baseAccount()};
@@ -305,7 +306,7 @@ catch(e){const el=$('#cab');if(el)el.innerHTML='<div class="panel">Не удал
 function drawCabinet(){const el=$('#cab');if(!el)return;const n=new Set(D.results.filter(x=>x.type==='quiz'&&x.ok).map(x=>x.ref)).size;
 el.innerHTML=`<div class="panel form">${avaImg(CAB.avatar,CAB.name)}<label>Аватарка<input type="file" id="avafile" accept="image/*"></label>
 <label>Имя и фамилия<input data-c="name" maxlength="60" value="${esc(CAB.name)}"></label><label>Класс<input data-c="grade" maxlength="10" value="${esc(CAB.grade)}"></label>
-<label>О себе<textarea data-c="about" maxlength="500" rows="3">${esc(CAB.about)}</textarea></label><p>${esc(me.email)}</p></div>
+<label>О себе<textarea data-c="about" maxlength="500" rows="3">${esc(CAB.about)}</textarea></label><p>Логин: ${esc(toName(me.email))}</p></div>
 <div class="panel"><h3>Достижения за тесты</h3><p>Решено верно: ${n} · баллы: ${n*10}</p><ul class="badges">${[[1,'🌱 Первый шаг'],[5,'⚡ Пять тестов'],[10,'🔥 Десять тестов'],[25,'🏆 Мастер']].map(([k,t])=>`<li class="${n>=k?'':'locked'}">${t}${n>=k?'':` (ещё ${k-n})`}</li>`).join('')}</ul></div>
 <div class="panel form"><h3>Мои достижения</h3><ul>${CAB.own.map((a,i)=>`<li>${esc(a)} <button type="button" class="btn ghost" data-c-del="${i}">Удалить</button></li>`).join('')}</ul>
 <label>Грамота, олимпиада, проект<input id="newach" maxlength="120"></label><button type="button" class="btn ghost" id="addach">Добавить</button></div>
@@ -324,7 +325,7 @@ view=function(){const k=location.hash.slice(1).split('-')[0];
  if(k&&k!=='home'&&!me)return account();
  if((k==='teacher'||k==='edit')&&!staff())return page('Кабинет','<p>Этот раздел доступен только администратору.</p>');
  if(k==='teacher'){const all=D.lessons;if(role!=='admin')D.lessons=all.filter(l=>l.author===me.id);let h=baseView().replace(/<p class="note">.*?<\/p>/,`<div class="actions">${btn('au:move','Перенести локальные материалы')}</div>`);D.lessons=all;
-  h+=page(`Пользователи: ${users.length}`,users.map(u=>`<div class="panel row"><span>${esc(u.email)}</span><span>${u.role==='admin'?'Администратор':'Пользователь'}</span></div>`).join(''));return h}
+  h+=page(`Пользователи: ${users.length}`,users.map(u=>`<div class="panel row"><span>${esc(toName(u.email))}</span><span>${u.role==='admin'?'Администратор':'Пользователь'}</span></div>`).join(''));return h}
  return baseView()};
 const baseRender=render;
 async function sign(el){const f=D.files.find(x=>x.id===el.dataset.sign),s=sb.storage.from('materials');try{const view=ck(await s.createSignedUrl(f.path,600));if(el.isConnected)el.outerHTML=fileView(f.id,[view.signedUrl]);drawPdfs()}catch(e){el.textContent=msg(e)}}
@@ -349,19 +350,19 @@ try{await local.open();const files=await local.all('files'),ls=await local.all('
  alert([['Успешно',ok],['Пропущено',skip],['Ошибки',bad]].map(([n,a])=>`${n}: ${a.length}\n${a.join('\n')}`).join('\n')+'\nЛокальные данные сохранены.')}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-x^="au:"]');if(!b)return;const a=b.dataset.x.slice(3);
  if(a==='move')return move();if(!sb)return;
-  if((a==='in'||a==='up')&&(!$('#em').value.trim()||!$('#pw').value)){$('#msg').textContent='Введите email и пароль.';return}
-  if(a==='up'&&!$('#nm').value.trim()){$('#msg').textContent='Введите имя и фамилию.';return}
-  if(a==='reset'&&!$('#em').value.trim()){$('#msg').textContent='Введите email.';return}
- const email=$('#em')?.value,password=$('#pw')?.value,redirectTo=location.href.split('#')[0];let r;
+  if((a==='in'||a==='up')&&(!$('#em').value.trim()||!$('#pw').value)){$('#msg').textContent='Введите логин и пароль.';return}
+  if(a==='up'&&!/^[a-z0-9._-]{3,30}$/i.test($('#em').value.trim())){$('#msg').textContent='Логин: от 3 до 30 латинских букв или цифр.';return}
+  if(a==='reset'&&!$('#em').value.includes('@')){$('#msg').textContent='Пароль по логину восстанавливает учитель.';return}
+ const email=toMail($('#em')?.value),password=$('#pw')?.value,redirectTo=location.href.split('#')[0];let r;
  if(a==='in')r=await sb.auth.signInWithPassword({email,password});
- if(a==='up')r=await sb.auth.signUp({email,password,options:{emailRedirectTo:redirectTo,data:{name:$('#nm').value.trim()}}});
+ if(a==='up')r=await sb.auth.signUp({email,password,options:{emailRedirectTo:redirectTo,data:{name:toName(email)}}});
  if(a==='reset')r=await sb.auth.resetPasswordForEmail(email,{redirectTo});
  if(a==='name'){const n=$('#nm').value.trim();if(!n){$('#msg').textContent='Введите имя.';return}r=await sb.auth.updateUser({data:{name:n}});if(!r.error){$('#msg').textContent='Имя сохранено.';return}}
  if(a==='newpw')r=await sb.auth.updateUser({password});
  if(a==='out'){leaving=true;r=await sb.auth.signOut()}else leaving=false;
  if(r?.error){$('#msg').textContent=msg(r.error);return}
  if(a==='newpw'){recovery=false;render()}
- if(a==='up'||a==='reset')$('#msg').textContent='Проверьте почту.'});
+ if(a==='up'&&!r.data.session)$('#msg').textContent='Отключите в Supabase подтверждение email (Confirm email).';if(a==='reset')$('#msg').textContent='Проверьте почту.'});
 document.addEventListener('change',async e=>{const id=e.target.dataset.role;if(!id)return;e.target.disabled=true;try{if(!ck(await sb.from('profiles').update({role:e.target.value}).eq('id',id).select()).length)throw Error('Нет прав');alert('Роль изменена.')}catch(err){alert(msg(err))}boot()});
 addEventListener('unhandledrejection',e=>alert(msg(e.reason)));
 boot();
